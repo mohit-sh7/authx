@@ -1,0 +1,188 @@
+/**
+ * ======================================================
+ * 🔒 AUTHX PRISMA SCHEMA — FROZEN
+ * ======================================================
+ * Version: v1.0.0
+ * Frozen on: 2026-01-06
+ * 🚨 DO NOT MODIFY WITHOUT RFC
+ * ======================================================
+ */
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+
+/* ===================== ENUMS ===================== */
+
+enum ApiKeyType {
+  PROJECT_PUBLIC
+  PROJECT_SECRET
+  ORG_SERVICE
+  ORG_WEBHOOK
+}
+
+enum MfaType {
+  TOTP
+  EMAIL
+}
+
+enum SessionStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum AuditEventType {
+  USER_LOGIN
+  USER_LOGOUT
+  MFA_ENABLED
+  MFA_VERIFIED
+  MFA_DISABLED
+  PASSWORD_RESET
+  MAGIC_LINK_USED
+  SESSION_REVOKED
+  API_KEY_CREATED
+  API_KEY_REVOKED
+}
+
+/* ===================== CORE ===================== */
+
+model Project {
+  id             String   @id @default(uuid())
+  name           String
+  publicKeyHash  String
+  secretKeyHash  String
+  allowedOrigins String[]
+  createdAt      DateTime @default(now())
+  deletedAt      DateTime?
+
+  organizations  Organization[]
+  users          User[]
+  apiKeys        ApiKey[]
+  auditLogs      AuditLog[]
+
+  // ✅ required inverse relations
+  authMethods    AuthMethod[]
+  sessions       Session[]
+  mfaMethods     MfaMethod[]
+}
+
+
+model Organization {
+  id        String   @id @default(uuid())
+  projectId String
+  name      String
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+
+  project     Project      @relation(fields: [projectId], references: [id])
+  memberships Membership[]
+  apiKeys     ApiKey[]
+}
+
+model User {
+  id        String   @id @default(uuid())
+  projectId String
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+
+  project     Project      @relation(fields: [projectId], references: [id])
+  memberships Membership[]
+  authMethods AuthMethod[]
+  sessions    Session[]
+  mfaMethods  MfaMethod[]
+}
+
+model Membership {
+  id             String   @id @default(uuid())
+  userId         String
+  organizationId String
+  role           String
+  createdAt      DateTime @default(now())
+
+  user         User         @relation(fields: [userId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([userId, organizationId])
+}
+
+/* ===================== AUTH ===================== */
+
+model AuthMethod {
+  id          String   @id @default(uuid())
+  userId      String
+  projectId   String
+  type        String
+  identifier  String?
+  secretHash  String?
+  createdAt   DateTime @default(now())
+  deletedAt   DateTime?
+
+  user    User    @relation(fields: [userId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@index([projectId, identifier])
+}
+
+model Session {
+  id        String        @id @default(uuid())
+  userId    String
+  projectId String
+  status    SessionStatus
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime      @default(now())
+  expiresAt DateTime
+
+  user    User    @relation(fields: [userId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+}
+
+model MfaMethod {
+  id        String   @id @default(uuid())
+  userId    String
+  projectId String
+  type      MfaType
+  secret    String
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+
+  user    User    @relation(fields: [userId], references: [id])
+  project Project @relation(fields: [projectId], references: [id])
+}
+
+/* ===================== API KEYS ===================== */
+
+model ApiKey {
+  id        String     @id @default(uuid())
+  projectId String
+  orgId     String?
+  type      ApiKeyType
+  keyHash   String
+  prefix    String
+  createdAt DateTime   @default(now())
+  revokedAt DateTime?
+
+  project      Project       @relation(fields: [projectId], references: [id])
+  organization Organization? @relation(fields: [orgId], references: [id])
+}
+
+/* ===================== AUDIT ===================== */
+
+model AuditLog {
+  id        String         @id @default(uuid())
+  projectId String
+  userId    String?
+  event     AuditEventType
+  metadata  Json?
+  createdAt DateTime       @default(now())
+
+  project Project @relation(fields: [projectId], references: [id])
+}

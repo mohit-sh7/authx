@@ -1,54 +1,56 @@
-import { prisma } from "../../config/prisma";
-import { passwordService } from "../../services/password.service";
-import { tokenService } from "../../services/token.service";
-import { sessionService } from "../../services/session.service";
-import { mfaService } from "../mfa/mfa.service";
+// src/modules/auth/auth.controller.ts
 
-export const login = async (req, res) => {
-  const { email, password } = req.body;
-  const projectId = req.project.id;
+import type { Request, Response } from "express";
+import { loginSchema } from "./auth.validators.js";
+import { login as loginService } from "./auth.service.js";
 
-  const user = await prisma.user.findFirst({
-    where: { email, projectId }
-  });
+function buildDevice(req: Request): { ip: string; userAgent?: string } {
+  const ip = req.ip ?? "0.0.0.0";
+  const ua = req.headers["user-agent"];
 
-  if (!user) return res.status(401).json({ error: "INVALID_CREDENTIALS" });
-  if (user.isBanned) return res.status(403).json({ error: "USER_BANNED" });
+  if (typeof ua === "string") {
+    return {
+      ip,
+      userAgent: ua,
+    };
+  }
 
-  const valid = await passwordService.verify(password, user.passwordHash);
-  if (!valid) return res.status(401).json({ error: "INVALID_CREDENTIALS" });
+  return { ip };
+}
 
-  const mfaRequired = await mfaService.isMfaRequired(user.id);
+export const login = async (req: Request, res: Response) => {
+  const parsed = loginSchema.safeParse(req.body);
 
-  if (mfaRequired) {
-    return res.status(200).json({
-      status: "MFA_REQUIRED",
-      userId: user.id
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: { code: "VALIDATION_ERROR" },
     });
   }
 
-  // issue tokens
-  const { session, accessToken, refreshToken } = await issueSession(user, req);
+  if (!req.project) {
+    return res.status(401).json({
+      error: { code: "PROJECT_CONTEXT_MISSING" },
+    });
+  }
+
+  const { identifier, credential } = parsed.data;
+
+  const result = await loginService(
+    req.project,
+    { identifier, password: credential },
+    buildDevice(req)
+  );
+
+  res.cookie("refresh_token", result.refreshToken, {
+    httpOnly: true,
+    secure: false,   // ← IMPORTANT
+    sameSite: "lax", // ← IMPORTANT
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
 
   return res.status(200).json({
     status: "SESSION_ISSUED",
-    accessToken,
-    refreshToken,
-    session
+    accessToken: result.accessToken,
+    expiresIn: 900,
   });
-  async function issueSession(user, req) {
-  const { token: refreshToken, hash: refreshHash } = tokenService.createRefreshToken();
-
-  const session = await sessionService.create(
-    user.id,
-    refreshHash,
-    req.ip,
-    req.headers["user-agent"]
-  );
-
-  const accessToken = tokenService.createAccessToken(user.id, session.id);
-
-  return { session, accessToken, refreshToken };
-}
-
 };

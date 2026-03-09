@@ -1,0 +1,109 @@
+import { Request, Response, NextFunction } from 'express'
+import { WebAuthnService } from './webauthn.service.js'
+import { tokenService } from '../../services/token.service.js'
+
+const service = new WebAuthnService()
+
+export class WebAuthnController {
+  async registerOptions(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.project || !req.user) {
+        res.status(401).json({ error: 'UNAUTHORIZED' })
+        return
+      }
+
+      const options = await service.generateRegisterOptions(
+        req.project.id,
+        req.user.id,
+      )
+
+      res.json({ options })
+    } catch (err) {
+      next(err)
+    }
+  }
+
+  async registerVerify(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.project || !req.user) {
+        res.status(401).json({ error: 'UNAUTHORIZED' })
+        return
+      }
+
+      await service.verifyRegister(
+        req.project.id,
+        req.user.id,
+        req.body.credential,
+        req.headers.origin as string,
+      )
+
+      res.status(204).send()
+    } catch (err) {
+      next(err)
+    }
+  }
+
+  async loginOptions(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.project) {
+        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
+        return
+      }
+
+      const { identifier } = req.body
+      if (typeof identifier !== 'string') {
+        res.status(400).json({ error: 'IDENTIFIER_REQUIRED' })
+        return
+      }
+
+      const options = await service.generateLoginOptions(
+        req.project.id,
+        identifier,
+      )
+
+      res.json({ options })
+    } catch (err) {
+      next(err)
+    }
+  }
+
+  async loginVerify(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.project) {
+        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
+        return
+      }
+
+      const { credential } = req.body
+      if (!credential) {
+        res.status(400).json({ error: 'CREDENTIAL_REQUIRED' })
+        return
+      }
+
+      const { userId, sessionId } = await service.verifyLogin(
+        req.project.id,
+        credential,
+        req.headers.origin as string,
+        req.ip,
+        req.headers['user-agent'],
+      )
+
+      const accessToken = tokenService.createAccessToken({
+        sub: userId,
+        sessionId,
+        projectId: req.project.id,
+        mfaVerified: true,
+      })
+
+      const refreshToken = tokenService.createRefreshToken(sessionId)
+
+      res.status(200).json({
+        accessToken,
+        refreshToken,
+        sessionId,
+      })
+    } catch (err) {
+      next(err)
+    }
+  }
+}

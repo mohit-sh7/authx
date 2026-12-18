@@ -1,25 +1,18 @@
 /**
  * ======================================================
- * 🔒 AUTHX PRISMA SCHEMA — FROZEN
- * ======================================================
- * Version: v1.0.0
- * Frozen on: 2026-01-06
- * 🚨 DO NOT MODIFY WITHOUT RFC
+ * 🔒 AUTHX PRISMA SCHEMA — UPDATED
  * ======================================================
  */
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
-
-
-
-/* ===================== ENUMS ===================== */
 
 enum ApiKeyType {
   PROJECT_PUBLIC
@@ -55,31 +48,36 @@ enum AuditEventType {
 /* ===================== CORE ===================== */
 
 model Project {
-  id             String   @id @default(uuid())
+  id String @id @default(uuid())
+
+  ownerId String
+
   name           String
   publicKeyHash  String
   secretKeyHash  String
-  allowedOrigins String[]
-  createdAt      DateTime @default(now())
+  allowedOrigins Json?
+  authConfig     Json?
+  uiConfig       Json?
+  createdAt      DateTime  @default(now())
   deletedAt      DateTime?
 
-  organizations  Organization[]
-  users          User[]
-  apiKeys        ApiKey[]
-  auditLogs      AuditLog[]
+  owner PlatformUser @relation(fields: [ownerId], references: [id])
 
-  // ✅ required inverse relations
-  authMethods    AuthMethod[]
-  sessions       Session[]
-  mfaMethods     MfaMethod[]
+  organizations Organization[]
+  users         User[]
+  apiKeys       ApiKey[]
+  auditLogs     AuditLog[]
+  webhooks      WebhookEndpoint[]
+  authMethods   AuthMethod[]
+  sessions      Session[]
+  mfaMethods    MfaMethod[]
 }
 
-
 model Organization {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   projectId String
   name      String
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   deletedAt DateTime?
 
   project     Project      @relation(fields: [projectId], references: [id])
@@ -87,10 +85,22 @@ model Organization {
   apiKeys     ApiKey[]
 }
 
+model PlatformUser {
+  id           String   @id @default(uuid())
+  name         String   @default("User")
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  
+  projects      Project[]
+  passkeys      PlatformPasskey[]
+  oauthAccounts PlatformOAuthAccount[]
+}
+
 model User {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   projectId String
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   deletedAt DateTime?
 
   project     Project      @relation(fields: [projectId], references: [id])
@@ -116,14 +126,14 @@ model Membership {
 /* ===================== AUTH ===================== */
 
 model AuthMethod {
-  id          String   @id @default(uuid())
-  userId      String
-  projectId   String
-  type        String
-  identifier  String?
-  secretHash  String?
-  createdAt   DateTime @default(now())
-  deletedAt   DateTime?
+  id         String    @id @default(uuid())
+  userId     String
+  projectId  String
+  type       String
+  identifier String?
+  secretHash String?
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
 
   user    User    @relation(fields: [userId], references: [id])
   project Project @relation(fields: [projectId], references: [id])
@@ -146,16 +156,44 @@ model Session {
 }
 
 model MfaMethod {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
   projectId String
   type      MfaType
   secret    String
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   deletedAt DateTime?
 
   user    User    @relation(fields: [userId], references: [id])
   project Project @relation(fields: [projectId], references: [id])
+}
+
+/* ===================== PLATFORM AUTH METHODS ===================== */
+
+model PlatformPasskey {
+  id             String   @id @default(uuid())
+  platformUserId String
+  credentialId   String   @unique
+  publicKey      String
+  counter        Int
+  createdAt      DateTime @default(now())
+
+  platformUser PlatformUser @relation(fields: [platformUserId], references: [id])
+
+  @@index([platformUserId])
+}
+
+model PlatformOAuthAccount {
+  id             String   @id @default(uuid())
+  platformUserId String
+  provider       String
+  providerUserId String
+  createdAt      DateTime @default(now())
+
+  platformUser PlatformUser @relation(fields: [platformUserId], references: [id])
+
+  @@unique([provider, providerUserId])
+  @@index([platformUserId])
 }
 
 /* ===================== API KEYS ===================== */
@@ -165,13 +203,36 @@ model ApiKey {
   projectId String
   orgId     String?
   type      ApiKeyType
+
+  name      String?
+  scopes    Json?
+
   keyHash   String
   prefix    String
+
   createdAt DateTime   @default(now())
   revokedAt DateTime?
 
   project      Project       @relation(fields: [projectId], references: [id])
   organization Organization? @relation(fields: [orgId], references: [id])
+}
+
+model WebhookEndpoint {
+  id        String   @id @default(uuid())
+  projectId String
+
+  url       String
+  secret    String
+  events    Json
+
+  isActive  Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  deletedAt DateTime?
+
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
 }
 
 /* ===================== AUDIT ===================== */

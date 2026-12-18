@@ -2,11 +2,8 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { sessionsService } from "./sessions.service.js";
+import { AppError } from "../../shared/errors.js";
 
-/**
- * GET /devices
- * Alias for sessions listing (device view)
- */
 export const listDevices = async (
   req: Request,
   res: Response,
@@ -14,7 +11,9 @@ export const listDevices = async (
 ) => {
   try {
     const user = req.user;
-    if (!user) throw new Error("UNAUTHENTICATED");
+    if (!user) {
+      throw new AppError("UNAUTHENTICATED", 401);
+    }
 
     const sessions = await sessionsService.listUserSessions(user.id);
 

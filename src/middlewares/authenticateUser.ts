@@ -1,7 +1,7 @@
 // src/middlewares/authenticateUser.ts
 import { Request, Response, NextFunction } from "express";
 import { tokenService } from "../services/token.service.js";
-import prisma from "../config/prisma.js";
+import { sessionService } from "../services/session.service.js";
 
 export async function authenticateUser(
   req: Request,
@@ -9,32 +9,41 @@ export async function authenticateUser(
   next: NextFunction
 ) {
   try {
-    const auth = req.headers.authorization;
-    if (!auth?.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "TOKEN_REQUIRED" });
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader?.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "UNAUTHORIZED" });
     }
 
-    const token = auth.slice(7);
-    const payload = tokenService.verifyAccessToken(token);
+    const token = authHeader.slice(7).trim();
 
-    const session = await prisma.session.findFirst({
-      where: {
-        id: payload.sessionId,
-        status: "ACTIVE",
-        projectId: payload.projectId,
-      },
-      include: { user: true },
-    });
+    let payload: ReturnType<typeof tokenService.verifyAccessToken>;
+    try {
+      payload = tokenService.verifyAccessToken(token);
+    } catch {
+      return res.status(401).json({ error: "INVALID_TOKEN" });
+    }
 
-    if (!session) {
-      return res.status(401).json({ error: "SESSION_INVALID" });
+    if (!req.project || payload.projectId !== req.project.id) {
+      return res.status(401).json({ error: "UNAUTHORIZED" });
+    }
+
+    const session = await sessionService.getActive(
+      payload.sessionId,
+      payload.projectId
+    );
+
+    if (!session || session.userId !== payload.sub) {
+      return res.status(401).json({ error: "SESSION_EXPIRED" });
     }
 
     req.user = session.user;
     req.session = session;
+    req.sessionId = session.id;
+    req.mfaVerified = Boolean(payload.mfaVerified);
 
     next();
-  } catch {
-    return res.status(401).json({ error: "TOKEN_INVALID" });
+  } catch (err) {
+    next(err);
   }
 }

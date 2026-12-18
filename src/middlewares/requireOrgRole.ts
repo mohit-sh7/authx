@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import prisma from "../config/prisma.js";
 
 export function requireOrgRole(
-  allowed: Array<"owner" | "admin" | "member" | "viewer">
+  allowed: Array<"owner" | "admin" | "approver" | "analyst" | "member" | "viewer">
 ) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const orgId = req.organization?.id;

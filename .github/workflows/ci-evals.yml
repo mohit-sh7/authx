@@ -1,0 +1,31 @@
+name: SentinelMCP CI & Eval Gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  authx-and-sentinel-ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - run: uv sync --extra dev
+      - run: uv run ruff check .
+      - run: uv run pytest tests_py -v
+      - run: uv run python evals/run_rag_evals.py
+      - run: uv run python evals/run_agent_evals.py

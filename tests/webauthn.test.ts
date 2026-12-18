@@ -1,15 +1,15 @@
-import { describe, it, expect } from 'vitest'
-import request from 'supertest'
-import { createApp } from '../src/app.js'
+import { describe, it, expect } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.js";
 
-const app = createApp()
+const app = createApp();
 
-describe('WebAuthn', () => {
-  it('blocks webauthn login options without project', async () => {
+describe("WebAuthn", () => {
+  it("blocks webauthn login options without project", async () => {
     const res = await request(app)
-      .post('/v1/webauthn/login/options')
-      .send({ identifier: 'test' })
+      .post("/v1/webauthn/login/options")
+      .send({ identifier: "test@example.com" });
 
-    expect(res.status).toBe(401)
-  })
-})
+    expect(res.status).toBe(401);
+  });
+});

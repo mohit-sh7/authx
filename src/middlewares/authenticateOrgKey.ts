@@ -1,9 +1,7 @@
 // src/middlewares/authenticateOrgKey.ts
-
 import { Request, Response, NextFunction } from "express";
-import { ApiKeyType } from "@prisma/client";
-import prisma from "../config/prisma.js";
 import { apiKeyService } from "../services/apiKey.service.js";
+import { ApiKeyType } from "@prisma/client";
 
 export async function authenticateOrgKey(
   req: Request,
@@ -17,44 +15,20 @@ export async function authenticateOrgKey(
       return res.status(401).json({ error: "ORG_KEY_REQUIRED" });
     }
 
-    // Extract prefix (e.g. org_svc, org_wh)
-    const prefix = apiKeyService.extractPrefix(rawKey);
-    if (!prefix) {
-      return res.status(401).json({ error: "INVALID_ORG_KEY_FORMAT" });
-    }
-
-    // Lookup by prefix (indexed) + strict constraints
-    const record = await prisma.apiKey.findFirst({
-      where: {
-        prefix,
-        revokedAt: null,
-        type: {
-          in: [ApiKeyType.ORG_SERVICE, ApiKeyType.ORG_WEBHOOK],
-        },
-      },
-      include: {
-        organization: true,
-      },
-    });
+    const record = await apiKeyService.findActiveKey(rawKey, [
+      ApiKeyType.ORG_SERVICE,
+    ]);
 
     if (!record) {
       return res.status(401).json({ error: "INVALID_ORG_KEY" });
     }
 
-    // Constant-time verification
-    const isValid = apiKeyService.verifyKey(rawKey, record.keyHash);
-    if (!isValid) {
+    if (req.project && record.projectId !== req.project.id) {
       return res.status(401).json({ error: "INVALID_ORG_KEY" });
     }
 
-    // 🚨 organization is nullable in Prisma — MUST NARROW
-    if (!record.organization) {
-      return res.status(401).json({ error: "ORG_CONTEXT_INVALID" });
-    }
-
-    // Attach scoped context
+    req.project = record.project;
     req.orgKey = record;
-    req.organization = record.organization;
 
     next();
   } catch (err) {

@@ -33,6 +33,8 @@ export interface UserWithRelationsDTO extends UserDTO {
 
 export interface CreateUserInput {
   projectId: string
+  email?: string
+  password?: string
 }
 
 export interface ListUsersQuery {

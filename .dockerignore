@@ -1,0 +1,16 @@
+node_modules
+package-lock.json
+dist
+.git
+.github
+.env
+.env.*
+!.env.example
+prisma/*.db*
+prisma/migrations
+docs
+tests
+coverage
+*.log
+.DS_Store
+Thumbs.db

@@ -1,6 +1,13 @@
 // src/types/express.d.ts
 
-import { Project, User, Session, ApiKey, Organization } from "@prisma/client";
+import type {
+  Project,
+  User,
+  Session,
+  ApiKey,
+  Organization,
+  PlatformUser,
+} from "@prisma/client";
 
 declare global {
   namespace Express {
@@ -16,6 +23,7 @@ declare global {
       organization?: Organization;
 
       mfaVerified?: boolean;
+      platformUser?: PlatformUser;
     }
   }
 }

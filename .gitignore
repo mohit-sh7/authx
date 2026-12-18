@@ -31,8 +31,10 @@ node_modules/.prisma/
 
 # Local SQLite / dev DBs (if ever used)
 *.db
+*.db-journal
 *.sqlite
 *.sqlite3
+prisma/*.db*
 
 # ===============================
 # 🖥 OS / Editor Junk

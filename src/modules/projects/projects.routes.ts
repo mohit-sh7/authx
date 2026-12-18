@@ -1,43 +1,74 @@
-// src/modules/projects/projects.routes.ts
-
 import { Router } from "express";
+
 import {
+  listProjects,
   createProject,
   getPublicConfig,
+  updateProject,
+  updateProjectConfig,
+  rotateSecretKey,
+  deleteProject,
 } from "./projects.controller.js";
 
-import { authenticateUser } from "../../middlewares/authenticateUser.js";
-import { authenticateProject } from "../../middlewares/authenticateProject.js";
 import { rateLimit } from "../../middlewares/rateLimit.js";
+import { authenticateProject } from "../../middlewares/authenticateProject.js";
+import { authenticatePlatformUser } from "../../middlewares/authenticatePlatformUser.js";
 
 const router = Router();
 
-/**
- * Rate limit project creation
- * (project creation is sensitive)
- */
-const projectCreateRateLimit = rateLimit({
-  keyPrefix: "projects",
-  limit: 5,
-  windowSeconds: 60,
-});
+const projectCreateRateLimit =
+  rateLimit({
+    keyPrefix: "projects",
+    limit: 5,
+    windowSeconds: 60,
+    allowAnonymous: true,
+  });
 
-/**
- * POST /projects
- * Create new project (user-scoped)
- */
+/* =========================
+   PLATFORM DASHBOARD
+========================= */
+
+router.get(
+  "/",
+  authenticatePlatformUser,
+  listProjects
+);
+
 router.post(
   "/",
-  authenticateUser,
+  authenticatePlatformUser,
   projectCreateRateLimit,
   createProject
 );
 
-/**
- * GET /projects/:projectId/config
- * Public SDK config (no user auth)
- * Uses project public key authentication
- */
+router.patch(
+  "/:id",
+  authenticatePlatformUser,
+  updateProject
+);
+
+router.patch(
+  "/:id/config",
+  authenticatePlatformUser,
+  updateProjectConfig
+);
+
+router.post(
+  "/:id/rotate-secret",
+  authenticatePlatformUser,
+  rotateSecretKey
+);
+
+router.delete(
+  "/:id",
+  authenticatePlatformUser,
+  deleteProject
+);
+
+/* =========================
+   SDK PUBLIC CONFIG
+========================= */
+
 router.get(
   "/:projectId/config",
   authenticateProject,

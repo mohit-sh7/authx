@@ -1,8 +1,11 @@
+// src/modules/apiKeys/apiKeys.routes.ts
+
 import { Router } from "express";
-import { authenticateUser } from "../../middlewares/authenticateUser.js";
-import { requireOrgRole } from "../../middlewares/requireOrgRole.js";
-import { requireMfa } from "../../middlewares/requireMfa.js";
 import { rateLimit } from "../../middlewares/rateLimit.js";
+
+import {
+  authenticatePlatformUser,
+} from "../../middlewares/authenticatePlatformUser.js";
 
 import {
   createOrgKey,
@@ -16,28 +19,29 @@ const apiKeyRateLimit = rateLimit({
   keyPrefix: "api-keys",
   limit: 10,
   windowSeconds: 60,
+  allowAnonymous: true,
 });
 
+/* =========================
+   PLATFORM DASHBOARD
+========================= */
+
 router.post(
-  "/:orgId",
-  authenticateUser,
-  requireOrgRole(["owner", "admin"]),
+  "/",
+  authenticatePlatformUser,
   apiKeyRateLimit,
   createOrgKey
 );
 
 router.get(
-  "/:orgId",
-  authenticateUser,
-  requireOrgRole(["owner", "admin"]),
+  "/",
+  authenticatePlatformUser,
   listOrgKeys
 );
 
 router.delete(
-  "/:orgId/:keyId",
-  authenticateUser,
-  requireOrgRole(["owner"]),
-  requireMfa,
+  "/:keyId",
+  authenticatePlatformUser,
   apiKeyRateLimit,
   revokeOrgKey
 );

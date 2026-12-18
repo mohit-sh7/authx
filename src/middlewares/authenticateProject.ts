@@ -1,6 +1,5 @@
 // src/middlewares/authenticateProject.ts
 import { Request, Response, NextFunction } from "express";
-import prisma from "../config/prisma.js";
 import { apiKeyService } from "../services/apiKey.service.js";
 import { ApiKeyType } from "@prisma/client";
 
@@ -10,29 +9,23 @@ export async function authenticateProject(
   next: NextFunction
 ) {
   try {
+    // Allow CORS preflight requests to pass through to corsPerProject
+    if (req.method === "OPTIONS") {
+      return next();
+    }
+
     const rawKey = req.headers["x-project-key"];
 
     if (!rawKey || typeof rawKey !== "string") {
       return res.status(401).json({ error: "PROJECT_KEY_REQUIRED" });
     }
 
-    const prefix = apiKeyService.extractPrefix(rawKey);
-    if (!prefix) {
-      return res.status(401).json({ error: "INVALID_PROJECT_KEY" });
-    }
+    const record = await apiKeyService.findActiveKey(rawKey, [
+      ApiKeyType.PROJECT_PUBLIC,
+      ApiKeyType.PROJECT_SECRET,
+    ]);
 
-    const record = await prisma.apiKey.findFirst({
-      where: {
-        prefix,
-        type: {
-          in: [ApiKeyType.PROJECT_PUBLIC, ApiKeyType.PROJECT_SECRET],
-        },
-        revokedAt: null,
-      },
-      include: { project: true },
-    });
-
-    if (!record || !apiKeyService.verifyKey(rawKey, record.keyHash)) {
+    if (!record) {
       return res.status(401).json({ error: "INVALID_PROJECT_KEY" });
     }
 

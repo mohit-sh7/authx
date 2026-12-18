@@ -1,127 +1,171 @@
-import { Request, Response, NextFunction } from 'express'
-import { UsersService } from './users.service.js'
+// src/modules/users/users.controller.ts
 
-const usersService = new UsersService()
+import type { Request, Response, NextFunction } from "express";
+import { UsersService } from "./users.service.js";
+import { assertProjectOwnership } from "../../services/authorization.service.js";
+
+const usersService = new UsersService();
+
+function resolveProjectId(req: Request): unknown {
+  return req.body?.projectId ?? req.query?.projectId;
+}
 
 export class UsersController {
-
   async createUser(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.project) {
-        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
-        return
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
       }
 
-      const user = await usersService.createUser({
-        projectId: req.project.id
-      })
+      const { projectId, email, password } = req.body;
+      if (typeof projectId !== "string" || !projectId) {
+        return res.status(400).json({ error: "PROJECT_ID_REQUIRED" });
+      }
 
-      res.status(201).json({ user })
+      await assertProjectOwnership(projectId, actor.id);
+
+      const user = await usersService.createUser({
+        projectId,
+        email,
+        password,
+      });
+
+      return res.status(201).json({ user });
     } catch (err) {
-      next(err)
+      next(err);
     }
   }
 
   async listUsers(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.project) {
-        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
-        return
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
       }
 
-      const limit = Number(req.query.limit ?? 20)
-      const rawCursor = req.query.cursor
-      const includeDeleted = req.query.includeDeleted === 'true'
+      const projectId = req.query.projectId;
+      if (typeof projectId !== "string" || !projectId) {
+        return res.status(400).json({ error: "PROJECT_ID_REQUIRED" });
+      }
 
-      const cursor =
-        typeof rawCursor === 'string' ? rawCursor : undefined
+      await assertProjectOwnership(projectId, actor.id);
 
-      const users = await usersService.listUsers(req.project.id, {
+      const rawLimit = Number(req.query.limit ?? 20);
+      const limit = Number.isNaN(rawLimit) ? 20 : rawLimit;
+      const rawCursor = req.query.cursor;
+      const includeDeleted = req.query.includeDeleted === "true";
+      const cursor = typeof rawCursor === "string" ? rawCursor : undefined;
+
+      const users = await usersService.listUsers(projectId, {
         limit,
         ...(cursor ? { cursor } : {}),
-        ...(includeDeleted ? { includeDeleted } : {})
-      })
+        ...(includeDeleted ? { includeDeleted } : {}),
+      });
 
-      res.json({ users })
+      return res.json({ users });
     } catch (err) {
-      next(err)
+      next(err);
+    }
+  }
+
+  async getUser(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
+      }
+
+      const projectId = req.query.projectId;
+      const rawUserId = req.params.userId;
+
+      if (typeof projectId !== "string" || typeof rawUserId !== "string") {
+        return res.status(400).json({
+          error: "PROJECT_ID_AND_USER_ID_REQUIRED",
+        });
+      }
+
+      await assertProjectOwnership(projectId, actor.id);
+      const user = await usersService.getUserById(projectId, rawUserId);
+
+      return res.status(200).json({ user });
+    } catch (err) {
+      next(err);
     }
   }
 
   async disableUser(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.project) {
-        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
-        return
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
       }
 
-      const rawUserId = req.params.userId
+      const projectId = resolveProjectId(req);
+      const rawUserId = req.params.userId;
 
-      if (typeof rawUserId !== 'string') {
-        res.status(400).json({ error: 'INVALID_USER_ID' })
-        return
+      if (typeof projectId !== "string" || typeof rawUserId !== "string") {
+        return res.status(400).json({
+          error: "PROJECT_ID_AND_USER_ID_REQUIRED",
+        });
       }
 
-      await usersService.toggleUserStatus(
-        req.project.id,
-        rawUserId,
-        false
-      )
+      await assertProjectOwnership(projectId, actor.id);
+      await usersService.toggleUserStatus(projectId, rawUserId, false);
 
-      res.status(204).send()
+      return res.status(204).send();
     } catch (err) {
-      next(err)
+      next(err);
     }
   }
 
   async enableUser(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.project) {
-        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
-        return
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
       }
 
-      const rawUserId = req.params.userId
+      const projectId = resolveProjectId(req);
+      const rawUserId = req.params.userId;
 
-      if (typeof rawUserId !== 'string') {
-        res.status(400).json({ error: 'INVALID_USER_ID' })
-        return
+      if (typeof projectId !== "string" || typeof rawUserId !== "string") {
+        return res.status(400).json({
+          error: "PROJECT_ID_AND_USER_ID_REQUIRED",
+        });
       }
 
-      await usersService.toggleUserStatus(
-        req.project.id,
-        rawUserId,
-        true
-      )
+      await assertProjectOwnership(projectId, actor.id);
+      await usersService.toggleUserStatus(projectId, rawUserId, true);
 
-      res.status(204).send()
+      return res.status(204).send();
     } catch (err) {
-      next(err)
+      next(err);
     }
   }
 
   async deleteUser(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.project) {
-        res.status(401).json({ error: 'PROJECT_CONTEXT_REQUIRED' })
-        return
+      const actor = req.platformUser;
+      if (!actor) {
+        return res.status(401).json({ error: "UNAUTHENTICATED" });
       }
 
-      const rawUserId = req.params.userId
+      const projectId = resolveProjectId(req);
+      const rawUserId = req.params.userId;
 
-      if (typeof rawUserId !== 'string') {
-        res.status(400).json({ error: 'INVALID_USER_ID' })
-        return
+      if (typeof projectId !== "string" || typeof rawUserId !== "string") {
+        return res.status(400).json({
+          error: "PROJECT_ID_AND_USER_ID_REQUIRED",
+        });
       }
 
-      await usersService.softDeleteUser(
-        req.project.id,
-        rawUserId
-      )
+      await assertProjectOwnership(projectId, actor.id);
+      await usersService.softDeleteUser(projectId, rawUserId);
 
-      res.status(204).send()
+      return res.status(204).send();
     } catch (err) {
-      next(err)
+      next(err);
     }
   }
 }

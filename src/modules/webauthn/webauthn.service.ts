@@ -1,201 +1,245 @@
+// src/modules/webauthn/webauthn.service.ts
+
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
-} from '@simplewebauthn/server'
+} from "@simplewebauthn/server";
 
-import  prisma from '../../config/prisma.js'
-import  {redis } from '../../config/redis.js'
-import { SessionStatus } from '@prisma/client'
-import type { WebAuthnErrorCode } from './webauthn.types.js'
+import prisma from "../../config/prisma.js";
+import { redis } from "../../config/redis.js";
+import type { WebAuthnErrorCode } from "./webauthn.types.js";
 
-const CHALLENGE_TTL_SECONDS = 300
-const encoder = new TextEncoder()
+const CHALLENGE_TTL_SECONDS = 300;
+const SESSION_TTL_DAYS = 30;
+const encoder = new TextEncoder();
+
+function getAllowedOrigins(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((o): o is string => typeof o === "string");
+}
 
 export class WebAuthnService {
-  /* ================= REGISTER OPTIONS ================= */
-
   async generateRegisterOptions(projectId: string, userId: string) {
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-    })
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+    });
 
     if (!project) {
-      throw this.error('PROJECT_CONTEXT_REQUIRED')
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
     }
 
-    const firstOrigin = project.allowedOrigins[0]
+    const allowedOrigins = getAllowedOrigins(project.allowedOrigins);
+    const firstOrigin = allowedOrigins[0];
     if (!firstOrigin) {
-      throw this.error('PROJECT_CONTEXT_REQUIRED')
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
     }
 
-    const rpID = new URL(firstOrigin).hostname
+    const rpID = new URL(firstOrigin).hostname;
 
     const options = await generateRegistrationOptions({
-      rpName: 'AuthX',
+      rpName: "AuthX",
       rpID,
       userID: encoder.encode(userId),
       userName: userId,
-      attestationType: 'none',
-    })
+      attestationType: "none",
+    });
 
     await redis.set(
       `webauthn:register:${projectId}:${userId}`,
       options.challenge,
-      'EX',
-      CHALLENGE_TTL_SECONDS,
-    )
+      "EX",
+      CHALLENGE_TTL_SECONDS
+    );
 
-    return options
+    return options;
   }
-
-  /* ================= REGISTER VERIFY ================= */
 
   async verifyRegister(
     projectId: string,
     userId: string,
     credential: unknown,
-    origin: string,
+    origin: string | undefined
   ): Promise<void> {
-    const challengeKey = `webauthn:register:${projectId}:${userId}`
-    const expectedChallenge = await redis.get(challengeKey)
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+    });
 
-    if (!expectedChallenge) {
-      throw this.error('CHALLENGE_NOT_FOUND')
+    if (!project) {
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
     }
 
-    const rpID = new URL(origin).hostname
+    const allowedOrigins = getAllowedOrigins(project.allowedOrigins);
+    if (!origin || !allowedOrigins.includes(origin)) {
+      throw this.error("VERIFICATION_FAILED");
+    }
+
+    const challengeKey = `webauthn:register:${projectId}:${userId}`;
+    const expectedChallenge = await redis.get(challengeKey);
+
+    if (!expectedChallenge) {
+      throw this.error("CHALLENGE_NOT_FOUND");
+    }
+
+    const rpID = new URL(origin).hostname;
 
     const verification = await verifyRegistrationResponse({
       response: credential as never,
       expectedChallenge,
       expectedOrigin: origin,
       expectedRPID: rpID,
-    })
+    });
 
     if (!verification.verified || !verification.registrationInfo) {
-      throw this.error('VERIFICATION_FAILED')
+      throw this.error("VERIFICATION_FAILED");
     }
 
-    const cred = verification.registrationInfo.credential
+    const cred = verification.registrationInfo.credential;
 
     const existing = await prisma.authMethod.findFirst({
       where: {
         projectId,
-        type: 'WEBAUTHN',
+        type: "WEBAUTHN",
         identifier: cred.id,
         deletedAt: null,
       },
-    })
+    });
 
     if (existing) {
-      throw this.error('CREDENTIAL_ALREADY_EXISTS')
+      throw this.error("CREDENTIAL_ALREADY_EXISTS");
     }
 
     await prisma.authMethod.create({
       data: {
         userId,
         projectId,
-        type: 'WEBAUTHN',
+        type: "WEBAUTHN",
         identifier: cred.id,
         secretHash: JSON.stringify({
-          publicKey: Buffer.from(cred.publicKey).toString('base64'),
+          publicKey: Buffer.from(cred.publicKey).toString("base64"),
           counter: cred.counter,
         }),
       },
-    })
+    });
 
-    await redis.del(challengeKey)
+    await redis.del(challengeKey);
   }
 
-  /* ================= LOGIN OPTIONS ================= */
-
   async generateLoginOptions(projectId: string, identifier: string) {
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-    })
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+    });
 
     if (!project) {
-      throw this.error('PROJECT_CONTEXT_REQUIRED')
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
     }
 
-    const firstOrigin = project.allowedOrigins[0]
+    const allowedOrigins = getAllowedOrigins(project.allowedOrigins);
+    const firstOrigin = allowedOrigins[0];
     if (!firstOrigin) {
-      throw this.error('PROJECT_CONTEXT_REQUIRED')
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
     }
 
-    const rpID = new URL(firstOrigin).hostname
+    const rpID = new URL(firstOrigin).hostname;
 
-    const authMethod = await prisma.authMethod.findFirst({
+    const identifierMethod = await prisma.authMethod.findFirst({
       where: {
         projectId,
-        type: 'WEBAUTHN',
-        identifier,
+        identifier: identifier.trim().toLowerCase(),
+        deletedAt: null,
+        user: { deletedAt: null },
+      },
+    });
+
+    if (!identifierMethod) {
+      throw this.error("CREDENTIAL_NOT_FOUND");
+    }
+
+    const userId = identifierMethod.userId;
+
+    const authMethods = await prisma.authMethod.findMany({
+      where: {
+        projectId,
+        userId,
+        type: "WEBAUTHN",
         deletedAt: null,
       },
-    })
+    });
 
-    if (!authMethod) {
-      throw this.error('CREDENTIAL_NOT_FOUND')
+    if (authMethods.length === 0) {
+      throw this.error("CREDENTIAL_NOT_FOUND");
     }
 
     const options = await generateAuthenticationOptions({
       rpID,
-      allowCredentials: [
-        {
-          id: identifier,
-        },
-      ],
-    })
+      allowCredentials: authMethods
+        .filter((m): m is typeof m & { identifier: string } => m.identifier !== null)
+        .map((m) => ({ id: m.identifier })),
+    });
 
     await redis.set(
-      `webauthn:login:${projectId}:${identifier}`,
+      `webauthn:login:${projectId}:${userId}`,
       options.challenge,
-      'EX',
-      CHALLENGE_TTL_SECONDS,
-    )
+      "EX",
+      CHALLENGE_TTL_SECONDS
+    );
 
-    return options
+    return { options, userId };
   }
-
-  /* ================= LOGIN VERIFY ================= */
 
   async verifyLogin(
     projectId: string,
     credential: unknown,
-    origin: string,
+    origin: string | undefined,
     ipAddress?: string,
-    userAgent?: string,
+    userAgent?: string
   ): Promise<{ userId: string; sessionId: string }> {
-    const cred = credential as { id: string }
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+    });
 
-    const challengeKey = `webauthn:login:${projectId}:${cred.id}`
-    const expectedChallenge = await redis.get(challengeKey)
+    if (!project) {
+      throw this.error("PROJECT_CONTEXT_REQUIRED");
+    }
 
-    if (!expectedChallenge) {
-      throw this.error('CHALLENGE_NOT_FOUND')
+    const allowedOrigins = getAllowedOrigins(project.allowedOrigins);
+    if (!origin || !allowedOrigins.includes(origin)) {
+      throw this.error("VERIFICATION_FAILED");
+    }
+
+    const cred = credential as { id?: unknown };
+    if (!cred || typeof cred.id !== "string") {
+      throw this.error("CREDENTIAL_REQUIRED");
     }
 
     const authMethod = await prisma.authMethod.findFirst({
       where: {
         projectId,
-        type: 'WEBAUTHN',
+        type: "WEBAUTHN",
         identifier: cred.id,
         deletedAt: null,
+        user: { deletedAt: null },
       },
-    })
+    });
 
     if (!authMethod || !authMethod.secretHash) {
-      throw this.error('CREDENTIAL_NOT_FOUND')
+      throw this.error("CREDENTIAL_NOT_FOUND");
+    }
+
+    const challengeKey = `webauthn:login:${projectId}:${authMethod.userId}`;
+    const expectedChallenge = await redis.get(challengeKey);
+
+    if (!expectedChallenge) {
+      throw this.error("CHALLENGE_NOT_FOUND");
     }
 
     const stored = JSON.parse(authMethod.secretHash) as {
-      publicKey: string
-      counter: number
-    }
+      publicKey: string;
+      counter: number;
+    };
 
-    const rpID = new URL(origin).hostname
+    const rpID = new URL(origin).hostname;
 
     const verification = await verifyAuthenticationResponse({
       response: credential as never,
@@ -204,13 +248,19 @@ export class WebAuthnService {
       expectedRPID: rpID,
       credential: {
         id: cred.id,
-        publicKey: Buffer.from(stored.publicKey, 'base64'),
+        publicKey: Buffer.from(stored.publicKey, "base64"),
         counter: stored.counter,
       },
-    })
+    });
 
     if (!verification.verified) {
-      throw this.error('VERIFICATION_FAILED')
+      throw this.error("VERIFICATION_FAILED");
+    }
+
+    // Per WebAuthn spec, authenticators without signature counters report 0 on every assertion.
+    const newCounter = verification.authenticationInfo.newCounter;
+    if (stored.counter > 0 && newCounter <= stored.counter) {
+      throw this.error("VERIFICATION_FAILED");
     }
 
     const [, session] = await prisma.$transaction([
@@ -219,7 +269,7 @@ export class WebAuthnService {
         data: {
           secretHash: JSON.stringify({
             ...stored,
-            counter: verification.authenticationInfo.newCounter,
+            counter: newCounter,
           }),
         },
       }),
@@ -227,25 +277,27 @@ export class WebAuthnService {
         data: {
           userId: authMethod.userId,
           projectId,
-          status: SessionStatus.ACTIVE,
-          expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24),
+          status: "ACTIVE",
+          expiresAt: new Date(
+            Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
+          ),
           ...(ipAddress ? { ipAddress } : {}),
           ...(userAgent ? { userAgent } : {}),
         },
       }),
-    ])
+    ]);
 
-    await redis.del(challengeKey)
+    await redis.del(challengeKey);
 
     return {
       userId: authMethod.userId,
       sessionId: session.id,
-    }
+    };
   }
 
   private error(code: WebAuthnErrorCode): Error & { code: WebAuthnErrorCode } {
-    const err = new Error(code) as Error & { code: WebAuthnErrorCode }
-    err.code = code
-    return err
+    const err = new Error(code) as Error & { code: WebAuthnErrorCode };
+    err.code = code;
+    return err;
   }
 }

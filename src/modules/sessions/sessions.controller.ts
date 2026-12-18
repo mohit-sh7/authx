@@ -2,78 +2,83 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { sessionsService } from "./sessions.service.js";
+import { assertProjectOwnership } from "../../services/authorization.service.js";
 
-/**
- * GET /sessions
- */
 export const listSessions = async (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    const user = req.user;
-    if (!user) throw new Error("UNAUTHENTICATED");
+    const actor = req.platformUser;
+    if (!actor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED" });
+    }
 
-    const sessions = await sessionsService.listUserSessions(user.id);
+    const projectId = req.query.projectId;
+    if (typeof projectId !== "string" || !projectId) {
+      return res.status(400).json({ error: "PROJECT_ID_REQUIRED" });
+    }
 
-    return res.status(200).json({
-      data: sessions,
-    });
+    await assertProjectOwnership(projectId, actor.id);
+    const sessions = await sessionsService.listProjectSessions(projectId);
+
+    return res.status(200).json({ data: sessions });
   } catch (error) {
     next(error);
   }
 };
 
-/**
- * DELETE /sessions/:sessionId
- */
 export const revokeSession = async (
   req: Request<{ sessionId: string }>,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    const user = req.user;
-    if (!user) throw new Error("UNAUTHENTICATED");
+    const actor = req.platformUser;
+    if (!actor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED" });
+    }
 
+    const projectId = req.body?.projectId ?? req.query?.projectId;
     const { sessionId } = req.params;
 
-    await sessionsService.revokeSession(sessionId, user.id);
+    if (typeof projectId !== "string" || typeof sessionId !== "string") {
+      return res.status(400).json({
+        error: "PROJECT_ID_AND_SESSION_ID_REQUIRED",
+      });
+    }
 
-    return res.status(200).json({
-      status: "SESSION_REVOKED",
-    });
+    await assertProjectOwnership(projectId, actor.id);
+    await sessionsService.revokeProjectSession(sessionId, projectId);
+
+    return res.status(200).json({ status: "SESSION_REVOKED" });
   } catch (error) {
     next(error);
   }
 };
 
-/**
- * DELETE /sessions
- * Revoke all except current
- */
 export const revokeOtherSessions = async (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    const user = req.user;
-    if (!user) throw new Error("UNAUTHENTICATED");
-
-    const currentSessionId = req.sessionId;
-    if (!currentSessionId) {
-      throw new Error("SESSION_CONTEXT_MISSING");
+    const actor = req.platformUser;
+    if (!actor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED" });
     }
 
-    await sessionsService.revokeAll(
-      user.id,
-      currentSessionId
-    );
+    const projectId = req.body?.projectId ?? req.query?.projectId;
+    if (typeof projectId !== "string" || !projectId) {
+      return res.status(400).json({ error: "PROJECT_ID_REQUIRED" });
+    }
+
+    await assertProjectOwnership(projectId, actor.id);
+    await sessionsService.revokeAllProjectSessions(projectId);
 
     return res.status(200).json({
-      status: "OTHER_SESSIONS_REVOKED",
+      status: "ALL_PROJECT_SESSIONS_REVOKED",
     });
   } catch (error) {
     next(error);

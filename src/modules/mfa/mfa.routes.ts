@@ -1,5 +1,3 @@
-// src/modules/mfa/mfa.routes.ts
-
 import { Router } from "express";
 import {
   sendEmailOtp,
@@ -8,50 +6,20 @@ import {
   verifyTotp,
   disableMfa,
 } from "./mfa.controller.js";
-
-import { authenticateUser } from "../../middlewares/authenticateUser.js";
-import { requireMfa } from "../../middlewares/requireMfa.js";
+import { rateLimit } from "../../middlewares/rateLimit.js";
 
 const router = Router();
 
-/**
- * EMAIL MFA
- */
-router.post(
-  "/email/send",
-  authenticateUser,
-  sendEmailOtp
-);
+const mfaRateLimit = rateLimit({
+  keyPrefix: "mfa",
+  limit: 10,
+  windowSeconds: 60,
+});
 
-router.post(
-  "/email/verify",
-  authenticateUser,
-  verifyEmailOtp
-);
-
-/**
- * TOTP MFA
- */
-router.post(
-  "/totp/setup",
-  authenticateUser,
-  setupTotp
-);
-
-router.post(
-  "/totp/verify",
-  authenticateUser,
-  verifyTotp
-);
-
-/**
- * Disable MFA (any type)
- */
-router.post(
-  "/disable",
-  authenticateUser,
-  requireMfa,
-  disableMfa
-);
+router.post("/email/send", mfaRateLimit, sendEmailOtp);
+router.post("/email/verify", mfaRateLimit, verifyEmailOtp);
+router.post("/totp/setup", mfaRateLimit, setupTotp);
+router.post("/totp/verify", mfaRateLimit, verifyTotp);
+router.post("/disable", mfaRateLimit, disableMfa);
 
 export default router;

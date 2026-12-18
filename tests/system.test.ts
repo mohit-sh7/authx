@@ -5,21 +5,27 @@ import { createApp } from "../src/app.js";
 const app = createApp();
 
 describe("System health", () => {
-  it("GET /health should return ok", async () => {
+  it("GET /health returns ok", async () => {
     const res = await request(app).get("/health");
     expect(res.status).toBe(200);
-    expect(res.body.status).toBe("ok");
+    expect(res.body).toEqual({ status: "ok" });
   });
 
-  it("GET /ready should return ready", async () => {
+  it("GET /ready returns dependency status without hanging", async () => {
     const res = await request(app).get("/ready");
     expect([200, 503]).toContain(res.status);
+    expect(res.body).toHaveProperty("dependencies");
   });
 });
 
-describe("Auth protection", () => {
-  it("blocks unauthenticated access", async () => {
-    const res = await request(app).get("/v1/users/me");
+describe("Platform route protection", () => {
+  it("blocks unauthenticated GET /v1/users", async () => {
+    const res = await request(app).get("/v1/users");
+    expect(res.status).toBe(401);
+  });
+
+  it("blocks unauthenticated GET /v1/projects", async () => {
+    const res = await request(app).get("/v1/projects");
     expect(res.status).toBe(401);
   });
 });

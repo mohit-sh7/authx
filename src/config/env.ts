@@ -1,64 +1,85 @@
 // src/config/env.ts
 import "dotenv/config";
 
-/**
- * Ensures required environment variables exist.
- * Fails fast on boot.
- */
-function required(name: string): string {
+const isTest =
+  process.env.NODE_ENV === "test" || process.env.VITEST === "true";
+
+function required(name: string, testFallback?: string): string {
   const value = process.env[name];
-  if (!value || value.trim() === "") {
-    throw new Error(`Missing required environment variable: ${name}`);
+  if (value && value.trim() !== "") {
+    return value;
   }
-  return value;
+  if (isTest && testFallback !== undefined) {
+    return testFallback;
+  }
+  throw new Error(`Missing required environment variable: ${name}`);
 }
 
+const disableEmail =
+  process.env.DISABLE_EMAIL === "true" || isTest;
+
+function emailRequired(name: string, fallback = ""): string {
+  const value = process.env[name];
+  if (value && value.trim() !== "") {
+    return value;
+  }
+  if (disableEmail) {
+    return fallback;
+  }
+  throw new Error(`Missing required environment variable: ${name}`);
+}
+
+const nodeEnv = process.env.NODE_ENV ?? "development";
+
 export const env = {
-  /* =====================
-     Runtime
-  ===================== */
-  NODE_ENV: process.env.NODE_ENV ?? "development",
+  NODE_ENV: nodeEnv,
+  IS_TEST: isTest,
+  PORT: process.env.PORT ? Number(process.env.PORT) : 3000,
 
-  // ✅ ADD THIS
-  PORT: process.env.PORT ? Number(process.env.PORT) : undefined,
+  CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+  APP_URL: process.env.APP_URL ?? "http://localhost:5173",
+  COOKIE_SECURE:
+    process.env.COOKIE_SECURE !== undefined
+      ? process.env.COOKIE_SECURE === "true"
+      : nodeEnv === "production",
 
-  /* =====================
-     Database
-  ===================== */
-  DATABASE_URL: required("DATABASE_URL"),
+  DATABASE_URL: required("DATABASE_URL", "file:./authx.db"),
 
-  /* =====================
-     JWT
-  ===================== */
-  JWT_ACCESS_SECRET: required("JWT_ACCESS_SECRET"),
-  JWT_REFRESH_SECRET: required("JWT_REFRESH_SECRET"),
-
+  JWT_ACCESS_SECRET: required(
+    "JWT_ACCESS_SECRET",
+    "test_access_secret_32_bytes_minimum_value"
+  ),
+  JWT_REFRESH_SECRET: required(
+    "JWT_REFRESH_SECRET",
+    "test_refresh_secret_32_bytes_minimum_value"
+  ),
   ACCESS_TOKEN_TTL: process.env.ACCESS_TOKEN_TTL ?? "15m",
   REFRESH_TOKEN_TTL: process.env.REFRESH_TOKEN_TTL ?? "30d",
 
-  /* =====================
-     Redis
-  ===================== */
-  REDIS_URL: required("REDIS_URL"),
+  REDIS_URL: required("REDIS_URL", "redis://127.0.0.1:6379"),
 
-  /* =====================
-     MFA Encryption (32-byte base64)
-  ===================== */
-  MFA_ENCRYPTION_KEY: required("MFA_ENCRYPTION_KEY"),
+  // 32-byte base64 key
+  MFA_ENCRYPTION_KEY: required(
+    "MFA_ENCRYPTION_KEY",
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  ),
 
-  /* =====================
-     WebAuthn
-  ===================== */
-  WEBAUTHN_RP_ID: required("WEBAUTHN_RP_ID"),
+  WEBAUTHN_RP_ID: required("WEBAUTHN_RP_ID", "localhost"),
   WEBAUTHN_RP_NAME: process.env.WEBAUTHN_RP_NAME ?? "AuthX",
-  WEBAUTHN_ORIGIN: required("WEBAUTHN_ORIGIN"),
+  WEBAUTHN_ORIGIN: required("WEBAUTHN_ORIGIN", "http://localhost:5173"),
 
-  /* =====================
-     SMTP
-  ===================== */
-  SMTP_HOST: required("SMTP_HOST"),
-  SMTP_PORT: Number(required("SMTP_PORT")),
-  SMTP_USER: required("SMTP_USER"),
-  SMTP_PASS: required("SMTP_PASS"),
-  SMTP_FROM: required("SMTP_FROM"),
+  DISABLE_EMAIL: disableEmail,
+  SMTP_HOST: emailRequired("SMTP_HOST"),
+  SMTP_PORT: Number(emailRequired("SMTP_PORT", "587")),
+  SMTP_USER: emailRequired("SMTP_USER"),
+  SMTP_PASS: emailRequired("SMTP_PASS"),
+  SMTP_FROM: emailRequired("SMTP_FROM", "AuthX <no-reply@authx.local>"),
+
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
+  GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI ?? "",
+
+  GITHUB_CLIENT_ID: process.env.GITHUB_CLIENT_ID ?? "",
+  GITHUB_CLIENT_SECRET: process.env.GITHUB_CLIENT_SECRET ?? "",
+  GITHUB_REDIRECT_URI: process.env.GITHUB_REDIRECT_URI ?? "",
 };

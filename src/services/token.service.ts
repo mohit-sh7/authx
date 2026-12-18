@@ -3,11 +3,22 @@ import jwt, { JwtPayload, Secret, SignOptions } from "jsonwebtoken";
 import crypto from "crypto";
 import { jwtConfig } from "../config/jwt.js";
 
-interface AccessTokenPayload {
+export const SENTINEL_ROLES = [
+  "viewer",
+  "analyst",
+  "approver",
+  "admin",
+] as const;
+
+export type SentinelRole = (typeof SENTINEL_ROLES)[number];
+
+export interface AccessTokenPayload {
   sub: string;
   sessionId: string;
   projectId: string;
-  mfaVerified?: boolean;
+  tenant_id?: string | undefined;
+  role?: SentinelRole | undefined;
+  mfaVerified?: boolean | undefined;
 }
 
 export const tokenService = {

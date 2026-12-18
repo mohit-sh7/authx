@@ -38,7 +38,10 @@
     ===================== */
     "verbatimModuleSyntax": false,
     "isolatedModules": false,
-    "moduleDetection": "force"
+    "moduleDetection": "force",
+
+    "jsx" : "react-jsx",
+"allowSyntheticDefaultImports": true
   },
   "include": ["src"],
   "exclude": ["node_modules", "dist"]

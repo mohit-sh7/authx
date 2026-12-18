@@ -15,7 +15,6 @@ import type { Project } from "@prisma/client";
 import { webhookService } from "../webhooks/webhooks.service.js";
 import { mfaService } from "../mfa/mfa.service.js";
 import { assertProviderEnabled } from "../projects/projects.config.js";
-import { resolveUserTenantClaims } from "../../services/sentinelAuth.service.js";
 
 const SESSION_TTL_DAYS = 30;
 const REFRESH_TTL_SECONDS = SESSION_TTL_DAYS * 24 * 60 * 60;
@@ -155,16 +154,11 @@ export async function login(
   });
 
   const mfaRequired = await mfaService.isMfaRequired(authMethod.userId);
-  const tenantClaims = await resolveUserTenantClaims(
-    authMethod.userId,
-    project.id
-  );
 
   const accessToken = tokenService.createAccessToken({
     sub: authMethod.userId,
     sessionId: session.id,
     projectId: project.id,
-    ...tenantClaims,
     mfaVerified: false,
   });
 
@@ -206,16 +200,11 @@ export async function refresh(project: Project, rawRefreshToken: string) {
   );
 
   const mfaVerified = await sessionService.isMfaVerified(session.id);
-  const tenantClaims = await resolveUserTenantClaims(
-    session.userId,
-    project.id
-  );
 
   const accessToken = tokenService.createAccessToken({
     sub: session.userId,
     sessionId: session.id,
     projectId: project.id,
-    ...tenantClaims,
     mfaVerified,
   });
 
@@ -457,12 +446,10 @@ export async function verifyMagicLink(
   });
 
   const mfaRequired = await mfaService.isMfaRequired(userId);
-  const tenantClaims = await resolveUserTenantClaims(userId, project.id);
   const accessToken = tokenService.createAccessToken({
     sub: userId,
     sessionId: session.id,
     projectId: project.id,
-    ...tenantClaims,
     mfaVerified: false,
   });
 

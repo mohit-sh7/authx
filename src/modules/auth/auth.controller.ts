@@ -8,7 +8,6 @@ import {
   passwordResetConfirmSchema,
   magicLinkVerifySchema,
   acceptInviteSchema,
-  verifyJitSchema,
 } from "./auth.validators.js";
 import {
   register,
@@ -23,7 +22,6 @@ import {
   acceptOrgInvite as acceptOrgInviteService,
 } from "./auth.service.js";
 import { env } from "../../config/env.js";
-import { verifyJitAuthorization } from "../../services/sentinelAuth.service.js";
 
 function buildDevice(req: Request): { ip: string; userAgent?: string } {
   const ip = req.ip ?? "0.0.0.0";
@@ -258,32 +256,4 @@ export const acceptInvite = async (req: Request, res: Response) => {
     status: "INVITE_ACCEPTED",
     ...membership,
   });
-};
-
-/* ================= SENTINEL JIT RE-VERIFICATION ================= */
-
-export const verifyJit = async (req: Request, res: Response) => {
-  const parsed = verifyJitSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return res.status(400).json({ error: "VALIDATION_ERROR" });
-  }
-
-  const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith("Bearer ")
-    ? authHeader.slice(7).trim()
-    : undefined;
-  const token = parsed.data.token ?? bearerToken;
-
-  if (!token) {
-    return res.status(401).json({ error: "UNAUTHORIZED" });
-  }
-
-  const result = await verifyJitAuthorization({
-    token,
-    requiredRoles: parsed.data.required_roles,
-    tenantId: parsed.data.tenant_id,
-    projectId: req.project?.id,
-  });
-
-  return res.status(200).json(result);
 };

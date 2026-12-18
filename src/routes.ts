@@ -13,7 +13,6 @@ import apiKeysRoutes from "./modules/apiKeys/apiKeys.routes.js";
 import { webauthnRoutes } from "./modules/webauthn/webauthn.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import tenantOAuthRoutes from "./modules/auth/tenant-oauth.routes.js";
-import { verifyJit } from "./modules/auth/auth.controller.js";
 import platformAuthRoutes from "./modules/platform-auth/platform-auth.routes.js";
 import webhooksRoutes from "./modules/webhooks/webhooks.routes.js";
 import { listDevices } from "./modules/sessions/devices.controller.js";
@@ -54,7 +53,6 @@ export function registerRoutes(app: Express) {
 
   app.use("/v1/auth/oauth", tenantOAuthRoutes);
   app.use("/v1/auth", authenticateProject, corsPerProject, authRoutes);
-  app.post("/v1/sentinel/verify-jit", verifyJit);
   app.use("/v1/webauthn", authenticateProject, corsPerProject, webauthnRoutes);
   app.use(
     "/v1/mfa",

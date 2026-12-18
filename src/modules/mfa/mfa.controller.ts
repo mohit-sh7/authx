@@ -5,7 +5,6 @@ import prisma from "../../config/prisma.js";
 import { mfaService } from "./mfa.service.js";
 import { sessionService } from "../../services/session.service.js";
 import { tokenService } from "../../services/token.service.js";
-import { resolveUserTenantClaims } from "../../services/sentinelAuth.service.js";
 import { assertProviderEnabled } from "../projects/projects.config.js";
 import { AppError } from "../../shared/errors.js";
 
@@ -16,12 +15,10 @@ async function issueMfaVerifiedToken(
 ): Promise<string | undefined> {
   if (!sessionId) return undefined;
   await sessionService.markMfaVerified(sessionId);
-  const tenantClaims = await resolveUserTenantClaims(userId, projectId);
   return tokenService.createAccessToken({
     sub: userId,
     sessionId,
     projectId,
-    ...tenantClaims,
     mfaVerified: true,
   });
 }

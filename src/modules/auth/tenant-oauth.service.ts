@@ -12,7 +12,6 @@ import { tokenService } from "../../services/token.service.js";
 import { auditService } from "../../services/audit.service.js";
 import { webhookService } from "../webhooks/webhooks.service.js";
 import { mfaService } from "../mfa/mfa.service.js";
-import { resolveUserTenantClaims } from "../../services/sentinelAuth.service.js";
 
 export type TenantOAuthProvider = "google" | "github";
 
@@ -324,13 +323,11 @@ export async function handleTenantOAuthCallback(params: {
   });
 
   const mfaRequired = await mfaService.isMfaRequired(userId);
-  const tenantClaims = await resolveUserTenantClaims(userId, project.id);
 
   const accessToken = tokenService.createAccessToken({
     sub: userId,
     sessionId: session.id,
     projectId: project.id,
-    ...tenantClaims,
     mfaVerified: false,
   });
 

@@ -3,7 +3,6 @@ import { Request, Response, NextFunction } from "express";
 import { WebAuthnService } from "./webauthn.service.js";
 import { tokenService } from "../../services/token.service.js";
 import { sessionService } from "../../services/session.service.js";
-import { resolveUserTenantClaims } from "../../services/sentinelAuth.service.js";
 import { assertProviderEnabled } from "../projects/projects.config.js";
 
 const service = new WebAuthnService();
@@ -97,16 +96,10 @@ export class WebAuthnController {
         req.headers["user-agent"]
       );
 
-      const tenantClaims = await resolveUserTenantClaims(
-        userId,
-        req.project.id
-      );
-
       const accessToken = tokenService.createAccessToken({
         sub: userId,
         sessionId,
         projectId: req.project.id,
-        ...tenantClaims,
         mfaVerified: true,
       });
 

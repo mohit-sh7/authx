@@ -12,7 +12,6 @@ import {
   requestMagicLink,
   verifyMagicLink,
   acceptInvite,
-  verifyJit,
 } from "./auth.controller.js";
 import { rateLimit } from "../../middlewares/rateLimit.js";
 import { authenticateUser } from "../../middlewares/authenticateUser.js";
@@ -35,6 +34,5 @@ router.post("/password-reset/confirm", authRateLimit, confirmPasswordReset);
 router.post("/magic-link/request", authRateLimit, requestMagicLink);
 router.post("/magic-link/verify", authRateLimit, verifyMagicLink);
 router.post("/invites/accept", authenticateUser, acceptInvite);
-router.post("/verify-jit", verifyJit);
 
 export default router;

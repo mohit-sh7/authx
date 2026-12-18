@@ -32,11 +32,3 @@ export const magicLinkVerifySchema = z.object({
 export const acceptInviteSchema = z.object({
   token: z.string().min(1)
 })
-
-export const verifyJitSchema = z.object({
-  token: z.string().min(1).optional(),
-  required_roles: z
-    .array(z.enum(["viewer", "analyst", "approver", "admin"]))
-    .optional(),
-  tenant_id: z.string().min(1).optional(),
-})

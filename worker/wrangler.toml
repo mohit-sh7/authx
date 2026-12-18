@@ -1,0 +1,17 @@
+name = "authx-api"
+main = "worker.js"
+compatibility_date = "2025-05-01"
+
+[vars]
+APP_URL = "https://authx-frontend-ten.vercel.app"
+CORS_ORIGIN = "https://authx-frontend-ten.vercel.app"
+FIREBASE_PROJECT_ID = "authx-40b8d"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "authx-db"
+database_id = "05bc81e6-a944-437f-8b1f-d8327b33d103"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "a0e061285e80413ea1c51b7f77a74877"
